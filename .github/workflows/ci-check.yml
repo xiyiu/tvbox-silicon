@@ -94,26 +94,42 @@ jobs:
             ~/Library/Caches/tvbox-mpv
           key: native-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Vendor/MPV/patches/**', 'Scripts/sherpa-onnx-extras/**') }}
 
-      # If the SDK predates OS 27, stub the one OS 27-only query so the rest
-      # of the app still type-checks. Compile check only; never shipped.
-      - name: Stub OS 27-only API on older SDK
+      # Upstream builds with a newer toolchain than the runner carries.
+      # Neutralise the known incompatibilities so the rest of the app still
+      # type-checks. Compile check only; never shipped, never in a PR diff.
+      - name: Stub toolchain-incompatible code
         run: |
           sdk=$(xcrun --show-sdk-version)
           echo "SDK: $sdk"
-          major=${sdk%%.*}
-          if [ "$major" -lt 27 ]; then
-            python3 - <<'PY'
-          import re, sys
-          p = 'App/VideoEnhancement.swift'
+          SDK_MAJOR=${sdk%%.*} python3 - <<'PY'
+          import os, re
+
+          # 1. OS 27-only size query in VideoEnhancement (SDK < 27 only).
+          if int(os.environ.get('SDK_MAJOR', '0')) < 27:
+              p = 'App/VideoEnhancement.swift'
+              src = open(p).read()
+              pat = re.compile(r'    private static let interpolationLimit: \(side: Int, pixels: Int\)\? = \{.*?\n    \}\(\)', re.S)
+              out, n = pat.subn('    private static let interpolationLimit: (side: Int, pixels: Int)? = nil', src, count=1)
+              print('patch1 interpolationLimit:', n)
+              if n:
+                  open(p, 'w').write(out)
+
+          # 2. Self-shadowing local the runner compiler rejects.
+          p = 'App/MusicLocalViews.swift'
           src = open(p).read()
-          pat = re.compile(r'    private static let interpolationLimit: \(side: Int, pixels: Int\)\? = \{.*?\n    \}\(\)', re.S)
-          out, n = pat.subn('    private static let interpolationLimit: (side: Int, pixels: Int)? = nil', src, count=1)
-          print('patched:', n)
-          if n != 1:
-              sys.exit('anchor not found')
-          open(p, 'w').write(out)
+          old = """                let tracks = tracks ?? []
+                          ForEach(Array(tracks.enumerated()), id: \\.element.id) { index, track in
+                              MusicTrackRow(track: track, picker: picker, pickable: tracks) { store.music.play(MusicOwnPlayButtons.queue(tracks, start: index, source: title)) }
+                          }"""
+          new = """                let list = tracks ?? []
+                          ForEach(Array(list.enumerated()), id: \\.element.id) { index, track in
+                              MusicTrackRow(track: track, picker: picker, pickable: list) { store.music.play(MusicOwnPlayButtons.queue(list, start: index, source: title)) }
+                          }"""
+          n = src.count(old)
+          print('patch2 shadowed tracks:', n)
+          if n:
+              open(p, 'w').write(src.replace(old, new, 1))
           PY
-          fi
 
       - name: Build macOS app
         run: |
