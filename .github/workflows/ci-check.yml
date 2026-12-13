@@ -21,6 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Upstream code references OS 27 SDK symbols; use the newest Xcode the
+      # runner image carries, in case a 27 beta sits beside the default.
+      - name: Select newest Xcode
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          newest=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "newest: $newest"
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest/Contents/Developer"; fi
+          xcodebuild -version
+          xcrun --show-sdk-version
+
       - name: Show toolchain
         run: |
           sw_vers
@@ -82,6 +93,27 @@ jobs:
             ~/Library/Caches/tvbox-sherpa-onnx
             ~/Library/Caches/tvbox-mpv
           key: native-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Vendor/MPV/patches/**', 'Scripts/sherpa-onnx-extras/**') }}
+
+      # If the SDK predates OS 27, stub the one OS 27-only query so the rest
+      # of the app still type-checks. Compile check only; never shipped.
+      - name: Stub OS 27-only API on older SDK
+        run: |
+          sdk=$(xcrun --show-sdk-version)
+          echo "SDK: $sdk"
+          major=${sdk%%.*}
+          if [ "$major" -lt 27 ]; then
+            python3 - <<'PY'
+          import re, sys
+          p = 'App/VideoEnhancement.swift'
+          src = open(p).read()
+          pat = re.compile(r'    private static let interpolationLimit: \(side: Int, pixels: Int\)\? = \{.*?\n    \}\(\)', re.S)
+          out, n = pat.subn('    private static let interpolationLimit: (side: Int, pixels: Int)? = nil', src, count=1)
+          print('patched:', n)
+          if n != 1:
+              sys.exit('anchor not found')
+          open(p, 'w').write(out)
+          PY
+          fi
 
       - name: Build macOS app
         run: |
