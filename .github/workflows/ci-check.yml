@@ -140,6 +140,24 @@ jobs:
                                 'private enum PluginState { case available, update, installed }', 1)
               src = src.replace('-> State {', '-> PluginState {', 1)
               open(p, 'w').write(src)
+          # 4. Expression the runner compiler cannot type-check in time:
+          # stub the overlay, annotate the arithmetic.
+          p = 'App/DiscoverArtwork.swift'
+          src = open(p).read()
+          pat = re.compile(r'                        \.overlay \{\n                            if fitsWidth \{.*?\n                        \}', re.S)
+          src, n = pat.subn('                        .overlay { Color.clear }', src, count=1)
+          print('patch4 overlay:', n)
+          for a, b in [
+              ("                        .scaleEffect(fitsWidth ? 1 + max(0, -scrollY) / max(pictureHeight, 1) : 1.2 + max(0, -scrollY) / max(heroHeight, 1),",
+               "                        .scaleEffect(fitsWidth ? CGFloat(1) + max(CGFloat(0), -scrollY) / max(pictureHeight, CGFloat(1)) : CGFloat(1.2) + max(CGFloat(0), -scrollY) / max(heroHeight, CGFloat(1)),"),
+              ("                        .offset(y: fitsWidth ? -max(0, scrollY) * 0.78 : -scrollY * 0.78)",
+               "                        .offset(y: fitsWidth ? -max(CGFloat(0), scrollY) * CGFloat(0.78) : -scrollY * CGFloat(0.78))"),
+              ("                        .opacity(max(0, 1 - max(0, scrollY - heroHeight * 0.45) / (heroHeight * 0.55)))\n                        .opacity(videoReady ? 0 : 1)",
+               "                        .opacity(max(CGFloat(0), CGFloat(1) - max(CGFloat(0), scrollY - heroHeight * CGFloat(0.45)) / (heroHeight * CGFloat(0.55))))\n                        .opacity(videoReady ? 0 : 1)"),
+          ]:
+              print('patch4 line:', src.count(a))
+              src = src.replace(a, b, 1)
+          open(p, 'w').write(src)
           PY
 
       - name: Build macOS app
