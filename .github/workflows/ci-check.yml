@@ -27,8 +27,8 @@ jobs:
           xcodebuild -version
           command -v cmake || brew install cmake
 
-      - name: Cache native libraries
-        uses: actions/cache@v4
+      - name: Restore native libraries cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/Library/Caches/tvbox-ffmpeg
@@ -70,10 +70,35 @@ jobs:
           MPV_SLICES: macos-arm64
         run: Scripts/build-apple-mpv.sh
 
+      # Save right after the native builds so the cache survives an app-build
+      # failure; the combined cache action's post step was skipped on failure.
+      - name: Save native libraries cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg
+            ~/Library/Caches/tvbox-libass
+            ~/Library/Caches/tvbox-sherpa-onnx
+            ~/Library/Caches/tvbox-mpv
+          key: native-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Vendor/MPV/patches/**', 'Scripts/sherpa-onnx-extras/**') }}
+
       - name: Build macOS app
         run: |
-          set -o pipefail
+          set +e
           xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS \
             -destination 'platform=macOS' -derivedDataPath build/Verify-mac \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/ci-mac.log | tail -5
+            CODE_SIGNING_ALLOWED=NO build > build/ci-mac.log 2>&1
+          status=$?
+          echo "xcodebuild exit: $status"
+          grep -E "error:|BUILD FAILED|build commands failed" build/ci-mac.log | head -60
+          tail -20 build/ci-mac.log
+          exit $status
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-mac-log
+          path: build/ci-mac.log
