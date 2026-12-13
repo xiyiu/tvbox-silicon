@@ -1,0 +1,79 @@
+# Compile check for the Yingxia points pipeline: builds only the macOS app on a
+# GitHub-hosted Mac, to catch Swift compile errors before a PR is opened.
+# Lives only on the ci-check branch of the fork; never part of a PR diff.
+name: ci-check macOS compile
+
+on:
+  push:
+    branches: [ci-check]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-check
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          command -v cmake || brew install cmake
+
+      - name: Cache native libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/tvbox-ffmpeg
+            ~/Library/Caches/tvbox-libass
+            ~/Library/Caches/tvbox-sherpa-onnx
+            ~/Library/Caches/tvbox-mpv
+          key: native-${{ hashFiles('Scripts/build-apple-ffmpeg.sh', 'Scripts/build-apple-libass.sh', 'Scripts/build-apple-sherpa-onnx.sh', 'Scripts/build-apple-mpv.sh', 'Vendor/MPV/patches/**', 'Scripts/sherpa-onnx-extras/**') }}
+          restore-keys: |
+            native-
+
+      # A fresh checkout has no build/ hosts (they are built on the dev Mac and
+      # gitignored). For a compile check the folder resources only need to
+      # exist, and the Java host check only reads the version string out of
+      # host.jar, so stub both. This build is never shipped or run.
+      - name: Stub bundled hosts (compile check only)
+        run: |
+          mkdir -p build/ScriptHost build/PythonHost build/JavaHost/lib
+          echo "compile-check stub" > build/ScriptHost/.keep
+          echo "compile-check stub" > build/PythonHost/.keep
+          want=$(sed -n 's/.*String VERSION = "\(host-v[0-9]*\)".*/\1/p' \
+            Runtime/JavaHost/src/main/java/tvbox/runtime/BytecodeCompatibility.java)
+          echo "Java host version: $want"
+          mkdir -p /tmp/stubjar/tvbox/runtime
+          printf '%s' "$want" > /tmp/stubjar/tvbox/runtime/BytecodeCompatibility.class
+          (cd /tmp/stubjar && zip -qr "$GITHUB_WORKSPACE/build/JavaHost/host.jar" .)
+          Scripts/check-java-host.sh build/JavaHost/host.jar
+
+      - name: Build FFmpeg
+        run: Scripts/build-apple-ffmpeg.sh
+
+      - name: Build libass
+        run: Scripts/build-apple-libass.sh
+
+      - name: Build sherpa-onnx
+        run: Scripts/build-apple-sherpa-onnx.sh
+
+      - name: Build mpv (macOS arm64 slice only)
+        env:
+          MPV_SLICES: macos-arm64
+        run: Scripts/build-apple-mpv.sh
+
+      - name: Build macOS app
+        run: |
+          set -o pipefail
+          xcodebuild -project TVBox.xcodeproj -scheme TVBox-macOS \
+            -destination 'platform=macOS' -derivedDataPath build/Verify-mac \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/ci-mac.log | tail -5
