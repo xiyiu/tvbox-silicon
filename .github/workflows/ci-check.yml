@@ -129,6 +129,17 @@ jobs:
           print('patch2 shadowed tracks:', n)
           if n:
               open(p, 'w').write(src.replace(old, new, 1))
+          # 3. Nested enum State shadows SwiftUI @State on this compiler.
+          p = 'App/LivePluginsView.swift'
+          src = open(p).read()
+          n1 = src.count('private enum State { case available, update, installed }')
+          n2 = src.count('-> State {')
+          print('patch3 enum State:', n1, n2)
+          if n1 and n2:
+              src = src.replace('private enum State { case available, update, installed }',
+                                'private enum PluginState { case available, update, installed }', 1)
+              src = src.replace('-> State {', '-> PluginState {', 1)
+              open(p, 'w').write(src)
           PY
 
       - name: Build macOS app
