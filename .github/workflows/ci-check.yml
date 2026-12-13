@@ -158,6 +158,14 @@ jobs:
               print('patch4 line:', src.count(a))
               src = src.replace(a, b, 1)
           open(p, 'w').write(src)
+          # 5. Private stored property makes the memberwise init private on
+          # this compiler; drop the access level for the check.
+          p = 'App/WatchNowPhone.swift'
+          src = open(p).read()
+          a = '    private var openSection = SectionOpener()'
+          print('patch5 openSection:', src.count(a))
+          if src.count(a):
+              open(p, 'w').write(src.replace(a, '    var openSection = SectionOpener()', 1))
           PY
 
       - name: Build macOS app
