@@ -284,13 +284,15 @@ struct GlobalSearchView: View {
     /// Every source a search can ask, read from the subscription itself: the scope chips and menu are all
     /// there before any answer comes in, so a scope is chosen first instead of chasing a row that grew as
     /// sources answered and was empty again on re-entering the page (#3527). A source's count fills in once
-    /// it answers. One the viewer hid is never searched; one paused for failing gets no chip, as the search
-    /// itself skips it.
+    /// it answers. One the viewer hid, or left out of search (`SearchSources`), is never searched and gets
+    /// no chip: left in, it stayed on the strip after "Don't Search This Source" and after searching again,
+    /// as if the tap had done nothing (#6705) — the editor is where it comes back. One paused for failing
+    /// gets no chip either, as the search itself skips it.
     private var sourceItems: [SearchSourceItem] {
         let all = SearchSourceItem(id: "", name: L10n.text("All Sources"), count: model.videoCount)
         guard let config = store.subscription else { return [all] }
         let sites = SearchModel.eligible(config.sites, jarURL: config.spiderURL) {
-            store.hiddenSources.contains($0, origin: config.origin)
+            store.leftOutOfSearch($0, origin: config.origin)
         }.filter { !SourceHealth.shared.paused($0, origin: config.origin, now: Date()) }
         let answered = Set(model.results.map(\.id))
         // The viewer's own order, while it is on: the search asks sources in it, so the chips show it too (#3565).
@@ -306,7 +308,7 @@ struct GlobalSearchView: View {
 
     /// The chips of the source strip: `sourceItems` without the sources that answered with nothing (#5260) —
     /// a row of zero-count chips buries the ones that have results. A source still waiting (`count == nil`) and
-    /// the one selected stay; the Sources menu keeps every source, so one can be left out of the search there.
+    /// the one selected stay.
     /// On Apple TV the chip the remote is on stays too until focus moves off it: a chip that left with the focus on it
     /// sent the focus somewhere else on the page.
     private var chipItems: [SearchSourceItem] {
@@ -803,10 +805,15 @@ struct GlobalSearchView: View {
     private static let aiSymbolWidth: CGFloat = 18, aiSymbolSpacing: CGFloat = 5
     #endif
 
-    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its results stay on this page.
+    /// A source chip's menu: leave the source out of later searches (`SearchSources`); its chip leaves the
+    /// strip at once (#6705) and its results stay on this page. The chosen source left out this way is
+    /// unchosen too, or the page would keep showing only its results with no chip to undo it.
     @ViewBuilder private func chipActions(_ site: Site?, _ config: Subscription, titles: (leave: String, choose: String)) -> some View {
         if let site {
-            Button { store.searchSources.set([site], origin: config.origin, included: false) } label: {
+            Button {
+                store.searchSources.set([site], origin: config.origin, included: false)
+                if model.selectedSource == site.id { model.select(nil) }
+            } label: {
                 Label(titles.leave, systemImage: "minus.circle")
             }
             Button { editingSearchSources = true } label: { Label(titles.choose, systemImage: "checklist") }
