@@ -1760,7 +1760,7 @@ struct DownloadPicker: View {
             HStack(spacing: 10) {
                 Image(systemName: locked ? "checkmark.circle.fill" : selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(locked ? AnyShapeStyle(.tertiary) : selected ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(.secondary))
-                Text(episode.name).lineLimit(1)
+                Text(episode.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if let existing, locked {
                     Text(existing.status == .completed ? L10n.text("Cached") : L10n.text("In Queue")).font(.caption).foregroundStyle(.secondary)
