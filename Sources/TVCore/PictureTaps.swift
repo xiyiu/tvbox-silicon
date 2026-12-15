@@ -145,6 +145,8 @@ public enum PictureDoubleTap: String, CaseIterable, Sendable {
 /// Frame does.
 public enum PlayerButtons {
     public static let airPlayKey = "player.button.airPlay"
+    /// The live heart beside the refresh button (#6916).
+    public static let favoriteKey = "player.button.favorite"
     public static let pictureSizeKey = "player.button.pictureSize"
     public static let danmakuKey = "player.button.danmaku"
     /// Subtitles beside Danmaku instead of in the options menu (#3650).

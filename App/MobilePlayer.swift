@@ -184,6 +184,7 @@ struct MobilePlayerView: View {
     private var tapsSkip: Bool { doubleTap == .seek && playingOn == nil && !pip.active && !voiceOver }
     /// Which buttons the controls show (#3358), and the Save Frame button across from the lock (#2182).
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
@@ -1315,7 +1316,7 @@ struct MobilePlayerView: View {
             }
             // A live channel can be kept from the picture itself (#6587): the heart was only in the channel list, a
             // screen away from what is being watched, and a viewer who finds a channel worth keeping is watching it.
-            if session.isLive {
+            if session.isLive && showsFavoriteButton {
                 Button { store.toggleFavorite(channel) } label: {
                     Image(systemName: store.isFavorite(channel) ? "heart.fill" : "heart")
                         .font(.playerGlyph).frame(width: 24, height: 24)

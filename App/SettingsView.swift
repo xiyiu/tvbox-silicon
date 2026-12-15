@@ -2651,6 +2651,7 @@ struct PlaybackSettingsView: View {
     @StoredSetting(BackgroundSound.key) private var playsSoundInBackground = false
     @StoredSetting(PlayerStartMuted.key) private var startsMuted = false
     @StoredSetting(PlayerButtons.airPlayKey) private var showsAirPlayButton = true
+    @StoredSetting(PlayerButtons.favoriteKey) private var showsFavoriteButton = true
     @StoredSetting(PlayerButtons.pictureSizeKey) private var showsPictureSizeButton = true
     @StoredSetting(PlayerButtons.danmakuKey) private var showsDanmakuButton = true
     @StoredSetting(PlayerButtons.subtitlesKey) private var showsSubtitlesButton = true
@@ -2919,6 +2920,12 @@ struct PlaybackSettingsView: View {
                 .settingsSwitch()
                 .accessibilityIdentifier("settings.button.airPlay")
                 .settingsAnchor(.playbackRow("buttonAirPlay"))
+                Toggle(isOn: $showsFavoriteButton) {
+                    FormLabel(symbol: "heart.fill", tint: .pink, title: L10n.text("Favorite"))
+                }
+                .settingsSwitch()
+                .accessibilityIdentifier("settings.button.favorite")
+                .settingsAnchor(.playbackRow("buttonFavorite"))
                 Toggle(isOn: $showsPictureSizeButton) {
                     FormLabel(symbol: "aspectratio.fill", tint: .indigo, title: L10n.text("Picture Size"))
                 }
