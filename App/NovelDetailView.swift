@@ -552,7 +552,9 @@ struct NovelRow: View {
                 HStack(spacing: 8) {
                     Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    // Not fixedSize: the detail can be a source's whole remarks line, longer than the row;
+                    // fixed, it pushed the symbol and chevron off screen instead of truncating (#7863).
+                    Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let note { Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(1) }
             }
