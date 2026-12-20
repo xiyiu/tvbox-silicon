@@ -3611,9 +3611,10 @@ struct VideoDetailView: View {
             #if os(iOS)
             // From Continue Watching the watch page resumes at once, resolving its own details. Where the title was
             // left last, not where it was when the page opened: back on the page after Search Other Sources or another
-            // tab, the episodes played since then count (#4691).
+            // tab, the episodes played since then count (#4691). With Play Automatically off it waits on its cover
+            // for Play instead — also back from a page pushed over it, such as the creator's (#8137).
             let continues = watchLayout && watchChannel == nil && store.resumingHistoryID == nil
-            if continues, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
+            if continues, autoPlays, let resume { store.resume(store.playbackHistory.entries.first { $0.id == resume.id } ?? resume) }
             #endif
             if detail == nil { await loadDetail(keptForPage: true) }
             // Play Automatically, once the source has answered with something to play. Not for a page left while its
