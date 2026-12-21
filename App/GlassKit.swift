@@ -338,11 +338,15 @@ extension View {
     #endif
 
     /// Before iOS 26 the tab bar is a band of the system's grey chrome material, which clashed with the theme's canvas
-    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour.
+    /// under it (#3863); iOS 26's glass floats over the page instead. Here it takes the canvas's own colour, and the
+    /// background is forced visible: colour alone still fell back to the transparent scroll-edge appearance over
+    /// Global Search's posters (#8378), as Watch Now already forced it for its hero (#2254).
     /// The tab bar reads this from the page on top of a tab's stack, so every stack's root and pushed pages get it.
     @ViewBuilder func blendingTabBar() -> some View {
         #if os(iOS)
-        if #available(iOS 26, *) { self } else { toolbarBackground(Backdrop.foot, for: .tabBar) }
+        if #available(iOS 26, *) { self } else {
+            toolbarBackground(Backdrop.foot, for: .tabBar).toolbarBackground(.visible, for: .tabBar)
+        }
         #else
         self
         #endif
