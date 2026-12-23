@@ -1301,7 +1301,9 @@ struct MobilePlayerView: View {
     private var showsTransport: Bool { playingOn == nil && !session.loading && session.error == nil }
     /// At the top of a watch page: smaller controls, and the page has the title.
     private var inline: Bool { layout == .inline }
-    private var seekable: Bool { session.hasTimeline && !session.isLive }
+    /// A file in a live playlist has a finite timeline, and scrubs like any video (#8898); a live stream's
+    /// duration is indefinite, so it never gains one.
+    private var seekable: Bool { session.hasTimeline }
 
     private var controls: some View {
         ZStack {
@@ -1538,7 +1540,7 @@ struct MobilePlayerView: View {
         state.live = session.isLive
         // While loading with no timeline yet the step buttons already work, so full screen is reachable (#2678).
         if showsTransport || (playingOn == nil && session.loading && !session.hasTimeline) {
-            state.bottom = session.isLive ? .live : session.hasTimeline ? .timeline : session.replayProgressDuration.map { .replay($0) } ?? .connecting
+            state.bottom = session.hasTimeline ? .timeline : session.isLive ? .live : session.replayProgressDuration.map { .replay($0) } ?? .connecting
         }
         if state.bottom == .timeline {
             state.seek = SeekBarView.State(visible: state.visible, playing: !session.paused, marks: session.chapters.map(\.start), skipMarks: skipMarks,
@@ -1868,7 +1870,7 @@ struct MobilePlayerView: View {
 
     /// An iPhone held upright: the buttons have a row of their own under the seek bar, which leaves the time too little
     /// room beside it. A live channel has no seek bar, so its LIVE badge keeps them company.
-    private var buttonsOwnRow: Bool { upright && !inline && !session.isLive }
+    private var buttonsOwnRow: Bool { upright && !inline && (!session.isLive || session.hasTimeline) }
 
     /// Turns the picture even with Portrait Orientation Lock on, the way the system's own rotation can't. Only on a
     /// phone-sized screen: iPhone Duo's inner display (regular both ways) ignores orientations.
@@ -1949,7 +1951,7 @@ struct MobilePlayerView: View {
     }
 
     @ViewBuilder private var bottomRow: some View {
-        if session.isLive {
+        if session.isLive && !session.hasTimeline {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
@@ -4105,7 +4107,7 @@ struct BufferedTrack: Shape {
     func update(title: String?, session: PlaybackSession) {
         guard !targets.isEmpty, owner === session else { return }
         if let title { self.title = title }
-        let player = session.player, seekable = session.hasTimeline && !session.isLive
+        let player = session.player, seekable = session.hasTimeline
         let commands = MPRemoteCommandCenter.shared()
         for command in [commands.skipForwardCommand, commands.skipBackwardCommand, commands.changePlaybackPositionCommand] {
             command.isEnabled = seekable

@@ -3290,7 +3290,7 @@ private struct DesktopPlaybackView: View {
     }
     /// Play, skip and the seek bar: not while the video loads, failed, or plays elsewhere.
     private var showsTransport: Bool { !session.loading && session.error == nil && playingOn == nil && !pip.active }
-    private var seekable: Bool { session.hasTimeline && !session.isLive }
+    private var seekable: Bool { session.hasTimeline }
     /// The next episode or channel of the list it plays from, on the failure screen (#3687).
     private var nextAction: (title: String, symbol: String, perform: () -> Void)? {
         store.step(back: false, from: channel, session: session).map { next in (next.title(back: false), "forward.end.fill", { next.go() }) }
@@ -3622,7 +3622,7 @@ private struct DesktopPlaybackView: View {
     }
 
     @ViewBuilder private var bottomRow: some View {
-        if session.isLive {
+        if session.isLive && !session.hasTimeline {
             HStack {
                 Text(L10n.text("LIVE")).font(.caption.weight(.bold))
                     .padding(.horizontal, 10).padding(.vertical, 5)
