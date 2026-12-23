@@ -287,7 +287,9 @@ private struct WatchNowHeroScrollFeed: ViewModifier {
                     width > 0 ? (geometry.contentOffset.x + geometry.contentInsets.leading) / width : 0
                 } action: { _, value in state.pageProgress = value }
                 .onScrollPhaseChange { _, phase in
-                    state.dragging = phase == .interacting || phase == .decelerating
+                    // A dot tap moves the pager programmatically (.animating), not by finger: it needs the same
+                    // progress-mixed backdrop as a swipe, or the selection crossfade shows a colour block (#8771).
+                    state.dragging = phase == .interacting || phase == .decelerating || phase == .animating
                 }
         } else {
             content
@@ -453,6 +455,12 @@ private struct WatchNowPhoneHero: View {
         HStack(spacing: 0) {
             ForEach(entries) { entry in
                 Button {
+                    #if os(iOS)
+                    // As Discover's page dots: enter the progress-mixed backdrop before the selection flips, so the
+                    // timed crossfade never runs over the moving pager (#8771). The scroll phase clears it at idle;
+                    // before iOS 18 there is no phase feed to clear it, and on the Mac there is no pager to move.
+                    if #available(iOS 18, *), !reduceMotion, entry.id != selectedID { state.dragging = true }
+                    #endif
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { state.selected = entry.id }
                 } label: {
                     Circle().fill(.primary.opacity(entry.id == selectedID ? 1 : 0.3))
