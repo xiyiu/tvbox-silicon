@@ -448,9 +448,18 @@ struct MusicNowPlayingScreen: View {
                 MusicTrackLink(.artist, track: music.track) { Text(music.track?.artistLine ?? "").lineLimit(1) }
                     .font(compact ? .subheadline : .title3).foregroundStyle(.secondary)
                 // What the channel is sending (#6644); in the lyrics panel it moves below the scrubber.
-                if panel != .lyrics, let format = MusicSkinParts.format(music) {
-                    audioFormat(format, music: music, belowScrubber: false)
-                        .padding(.top, 2)
+                // Reserve its row while the format is still unknown (#9896), as the lyrics panel already
+                // does below the scrubber: the label only appears once audio starts, and without the
+                // reserved height its arrival pushed the title lines and the cover up.
+                if panel != .lyrics {
+                    ZStack(alignment: .leading) {
+                        if let format = MusicSkinParts.format(music) {
+                            audioFormat(format, music: music, belowScrubber: false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 22)
+                    .padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
