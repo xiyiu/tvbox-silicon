@@ -640,7 +640,9 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     /// Favorites whose source is still in the current subscription, mirroring `visibleHistory`: a favorite from a
     /// disabled subscription is hidden until that subscription is back on, instead of failing at tap time (#2783).
     /// Display-only, so re-enabling restores the titles. Live, music and cloud favorites have no subscription
-    /// source to check and pass through.
+    /// source to check and pass through — a drive's titles too, saved as videos under its `builtin.files.*` source
+    /// (#10258): that source is the app's own, added to the merged subscription under its origin, which is the
+    /// first subscription's address and differs per device, so the saved origin need not match this device's.
     var visibleFavorites: [FavoriteItem] {
         let stamp = VisibleStamp(history: playbackHistory.revision, favorites: favorites.revision,
                                  hidden: hiddenSources.revision, historyHidden: hiddenHistorySources.revision,
@@ -651,8 +653,12 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
         let present = presentSourceKeys
         let items = favorites.items.filter { item in
             switch item {
-            case .video(let video): present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
-            case .episode(let episode): present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+            case .video(let video):
+                present.contains("\(video.origin.absoluteString)|\(video.sourceKey)")
+                    || CloudFilesSource.drive(sourceKey: video.sourceKey) != nil
+            case .episode(let episode):
+                present.contains("\(episode.video.origin.absoluteString)|\(episode.video.sourceKey)")
+                    || CloudFilesSource.drive(sourceKey: episode.video.sourceKey) != nil
             default: true
             }
         }
@@ -2688,9 +2694,13 @@ enum FileImportOutcome: Sendable { case imported, failed, cancelled }
     func isFavorite(_ channel: Channel) -> Bool { favorites.contains(.live(channel)) }
 
     func catalogClient(for video: FavoriteVideo) -> CatalogClient? {
-        guard let config = subscription,
-              let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) else { return nil }
-        return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+        if let config = subscription,
+           let site = config.sites.first(where: { $0.origin(or: config.origin) == video.origin && $0.sourceKey == video.sourceKey }) {
+            return CatalogClient(site: site, origin: config.origin, jarURL: config.spiderURL)
+        }
+        // A Cloud Files drive's title (#10258): open it from its drive, as a watched title does (`historyClient`),
+        // since the saved origin is another device's merged-subscription address and matches nothing here.
+        return CloudFilesSource.drive(sourceKey: video.sourceKey).map { CloudFilesSource.client($0, origin: video.origin) }
     }
     /// A saved title whose source is gone (#8305, #6170): instead of dead-ending with an error, search the
     /// current sources by the saved title and let the viewer pick one, as a watched title whose source is
