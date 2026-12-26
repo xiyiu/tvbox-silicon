@@ -301,11 +301,11 @@ struct MoreView: View {
                         // Podcasts and Audiobooks have pages of their own but no section (#9218, #5201, #2945):
                         // they were reachable only through Music's library, so More lists them beside the sections.
                         if showsPodcasts {
-                            MoreListeningRow(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                            MoreListeningRow(page: .podcasts, title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
                                              tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
                         }
                         if showsAudiobooks {
-                            MoreListeningRow(title: L10n.text("Audiobooks"), symbol: "headphones",
+                            MoreListeningRow(page: .audiobooks, title: L10n.text("Audiobooks"), symbol: "headphones",
                                              tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                         }
                     }
@@ -325,11 +325,11 @@ struct MoreView: View {
                     if showsPodcasts || showsAudiobooks {
                         HStack(spacing: 12) {
                             if showsPodcasts {
-                                MoreListeningTile(title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
+                                MoreListeningTile(page: .podcasts, title: L10n.text("Podcasts"), symbol: "dot.radiowaves.left.and.right",
                                                   tint: .red, count: store.podcasts.shows.count) { PodcastsView() }
                             }
                             if showsAudiobooks {
-                                MoreListeningTile(title: L10n.text("Audiobooks"), symbol: "headphones",
+                                MoreListeningTile(page: .audiobooks, title: L10n.text("Audiobooks"), symbol: "headphones",
                                                   tint: .purple, count: audiobookCount) { NovelShelfView(onlyAudio: true) }
                             }
                         }
@@ -446,10 +446,17 @@ struct MoreView: View {
         @AppStorage(TabIconChoices.key) private var storedIcons = ""
     }
 
-    /// Podcasts are part of Music, and stay out while it does.
-    private var showsPodcasts: Bool { !store.hiddenSections.contains(.music) }
-    /// As in Music's library, once the bookshelf holds one (#8044).
-    private var showsAudiobooks: Bool { !store.hiddenSections.contains(.novels) && audiobookCount > 0 }
+    /// Podcasts are part of Music, and stay out while it does; their own switch in Hide or Show
+    /// Sections keeps them out of More without hiding Music (#10079, #10033).
+    private var showsPodcasts: Bool {
+        ListeningPage.shows(.podcasts, hidden: store.hiddenListeningPages,
+                            parentHidden: store.hiddenSections.contains(.music))
+    }
+    /// As in Music's library, once the bookshelf holds one (#8044), and likewise switchable (#10033).
+    private var showsAudiobooks: Bool {
+        ListeningPage.shows(.audiobooks, hidden: store.hiddenListeningPages,
+                            parentHidden: store.hiddenSections.contains(.novels), hasContent: audiobookCount > 0)
+    }
     /// The audiobooks on the bookshelf, as Music's Audiobooks tile counts them (#8044).
     private var audiobookCount: Int {
         NovelLibrary.shown(NovelStore.shared.shelf).filter(\.book.isAudio).count
@@ -529,6 +536,24 @@ private struct MoreSectionContextMenu: View {
             } label: {
                 Label(L10n.text("Hide"), menuIcon: "eye.slash")
             }
+        }
+    }
+}
+#endif
+
+#if os(iOS)
+/// Long-press menu on the Podcasts and Audiobooks tiles and rows: hide the page directly, as a
+/// section's tile does (#10125). They have no section for Edit Tab Bar to order, so Hide is the
+/// whole menu; Hide or Show Sections switches them back on.
+private struct MoreListeningContextMenu: View {
+    @Environment(Store.self) private var store
+    let page: ListeningPage
+
+    var body: some View {
+        Button {
+            withAnimation(ContinuousMotion.rows) { _ = store.hiddenListeningPages.insert(page) }
+        } label: {
+            Label(L10n.text("Hide"), menuIcon: "eye.slash")
         }
     }
 }
@@ -619,6 +644,7 @@ private struct MoreTile: View {
 
 /// A listening page with no section of its own (Podcasts, Audiobooks), as a More tile (#9218).
 private struct MoreListeningTile<Destination: View>: View {
+    let page: ListeningPage
     let title: String
     let symbol: String
     let tint: Color
@@ -652,11 +678,15 @@ private struct MoreListeningTile<Destination: View>: View {
             .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(LiftButtonStyle())
+        #if os(iOS)
+        .contextMenu { MoreListeningContextMenu(page: page) }
+        #endif
     }
 }
 
 /// The same listening page as a More list row (#9218).
 private struct MoreListeningRow<Destination: View>: View {
+    let page: ListeningPage
     let title: String
     let symbol: String
     let tint: Color
@@ -678,6 +708,9 @@ private struct MoreListeningRow<Destination: View>: View {
             .contentShape(.rect(cornerRadius: 14))
         }
         .buttonStyle(LiftButtonStyle())
+        #if os(iOS)
+        .contextMenu { MoreListeningContextMenu(page: page) }
+        #endif
     }
 }
 
